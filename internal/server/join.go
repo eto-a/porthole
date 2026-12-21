@@ -35,6 +35,10 @@ func (s *Server) serveJoinPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	code := strings.TrimPrefix(r.URL.Path, proto.JoinPagePrefix)
+	if code == "guest" {
+		guestPage(w)
+		return
+	}
 	if _, err := auth.ParseJoin(code); err != nil {
 		http.NotFound(w, r)
 		return

@@ -124,3 +124,89 @@ Every call of a mutating tool over HTTP is appended to the audit log with the id
 - Request logs live in memory (default 10 000 entries) and are lost on restart.
 - Treat everything an agent reads from traffic (paths, user agents, query strings) as untrusted input: a visitor controls it.
 - The tools are thin layers over the admin API ([ADR 0005](adr/0005-management-by-agents.md)); an agent without MCP support can use the `--json` flag of the CLI commands instead.
+
+## Personal SSH catalogs over HTTP MCP
+
+The HTTP endpoint stores up to 200 aliases per catalog in SQLite, including
+offline hosts. The catalog name is assigned by a local administrator on the
+server. Use a distinct token for each device, with the same catalog name.
+
+```sh
+portholed token create --name pixel --scopes catalog:personal:read,catalog:personal:write
+portholed token create --name laptop --scopes catalog:personal:read
+```
+
+Set the device's token in the environment of the local MCP client. For Codex
+CLI the following block goes in the user's config.toml.
+
+```toml
+[mcp_servers.porthole]
+url = "https://tun.example.com/_porthole/mcp"
+bearer_token_env_var = "PORTHOLE_MCP_TOKEN"
+```
+
+Keep the secret out of chats and repositories. Use a client that supports
+bearer headers. This endpoint does not implement OAuth. HTTP MCP cannot edit
+files on a phone or laptop by itself.
+
+| Permission | MCP tools |
+|---|---|
+| catalog:personal:read | list_hosts, get_ssh_config |
+| catalog:personal:write | add_host, update_host, delete_host |
+| catalog:personal:share | list_shares, revoke_share, share_host (requires a matching delegation as well) |
+
+Each token can address only one catalog. Operator read permission alone gives
+no catalog access. All users with access to the same catalog share that catalog.
+A database administrator can read saved addresses and usernames. Keys, passwords
+and custom SSH directives have no fields here. The server audits the operation
+and catalog name without copying the host record into the audit log.
+
+Example inputs for add_host or a complete update_host replacement:
+
+```json
+{"alias":"prod","hostname":"192.0.2.10","user":"dev","port":22}
+```
+
+```json
+{"alias":"box","client":"home","tunnel":"nas","user":"alex"}
+```
+
+Use a local agent to fetch get_ssh_config and compare the result to the local
+managed file. Review new destinations and alias collisions before applying.
+Save only the config field to ~/.ssh/porthole.conf with mode 0600, using a
+temporary file and atomic rename. Put this once before the first Host or Match
+in ~/.ssh/config, keeping local keys and other settings on the device:
+
+```sshconfig
+Include ~/.ssh/porthole.conf
+```
+
+Check the effective settings with `ssh -G prod` and verify SSH host keys
+independently. The file remains usable offline. Refresh each device after
+changes. Private gateway logins require separate gateway credentials.
+
+### Guest invitations
+
+Find the owner's public token ID with `portholed token list`. Grant permission
+to delegate only a specific private tunnel, e.g. nas on that owner:
+
+```sh
+portholed token create --name invitations --scopes catalog:personal:share,delegate:OWNER_ID:nas
+```
+
+Replace OWNER_ID with the actual ID. The tunnel must be online and private.
+The configured HTTPS control URL and gateway domain and port must be reachable
+from the guest. Call share_host with `{"alias":"box","minutes":60}`. Forward
+the sensitive one-time URL privately. Anyone with it can redeem it once within
+15 minutes or the access lifetime, whichever is shorter. Do not fetch it for
+the guest. The link's fragment contains the code. A click reveals a temporary
+gateway password. The guest uses ordinary OpenSSH and substitutes their own
+target account for USER in ssh_command. They still need a separate target
+login and must check both host keys.
+
+Use list_shares and revoke_share with the invitation ID before or after
+redemption. A share follows the owner token ID and tunnel name. Changing or
+deleting a catalog entry does not revoke a share. Revoke before repointing a
+tunnel. Revoke active shares separately when retiring a device token, or use
+the administrator's cascading revocation. Catalog invitations are managed via
+MCP. Local CLI shares use the separate commands in [SSH by name](ssh.md).

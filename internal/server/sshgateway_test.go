@@ -374,3 +374,24 @@ func TestHostKeyPersists(t *testing.T) {
 		t.Error("a corrupt host key must be an error, not silently replaced")
 	}
 }
+
+func TestGuestShare(t *testing.T) {
+	g := newGW(t)
+	g.serveHome(t, "nas", true)
+	g.serveHome(t, "", true)
+	k := g.st.newToken(t, "guest", func(tok *store.Token) { tok.Scopes = []string{auth.ShareScope(g.homeTok.id, "nas")} })
+	c, err := g.dial(t, "token", ssh.Password(k.str))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := roundTrip(t, c, "nas-home:22"); err != nil {
+		t.Fatal(err)
+	}
+	if roundTrip(t, c, "home:22") == nil {
+		t.Fatal("guest reached sibling tunnel")
+	}
+	g.st.update(k.id, func(tok *store.Token) { tok.Scopes = []string{auth.ShareScope("other", "nas")} })
+	if roundTrip(t, c, "nas-home:22") == nil {
+		t.Fatal("wrong owner")
+	}
+}

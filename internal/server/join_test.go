@@ -255,3 +255,11 @@ func TestJoinPageDoesNotRedeem(t *testing.T) {
 		t.Error("join page served on a tunnel host")
 	}
 }
+
+func TestGuestLandingPage(t *testing.T) {
+	h := newJoinHarness(t)
+	response, body := h.get(testDomain, "/j/guest", nil)
+	if response.StatusCode != http.StatusOK || response.Header.Get("Cache-Control") != "no-store" || !strings.Contains(response.Header.Get("Content-Security-Policy"), "frame-ancestors 'none'") || !strings.Contains(body, "button.onclick") || !strings.Contains(body, "location.hash") {
+		t.Fatal("missing guest page or its protections")
+	}
+}

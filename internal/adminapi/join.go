@@ -211,6 +211,9 @@ func checkScopes(p principal, in []string) ([]string, error) {
 			return nil, errBadRequest("unknown scope " + strconv.Quote(s))
 		}
 		if !p.trusted {
+			if strings.HasPrefix(s, "catalog:") || strings.HasPrefix(s, "delegate:") {
+				return nil, errForbidden("only local administrators can grant catalog or delegate scopes")
+			}
 			if strings.HasPrefix(s, "admin:") {
 				return nil, errForbidden("cannot grant scope " + s + ": admin scopes can only be granted through the local admin socket")
 			}

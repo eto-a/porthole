@@ -21,6 +21,7 @@ import (
 
 	"golang.org/x/crypto/ssh"
 
+	"github.com/eto-a/porthole/internal/auth"
 	"github.com/eto-a/porthole/internal/metrics"
 	"github.com/eto-a/porthole/internal/store"
 	"github.com/eto-a/porthole/internal/traffic"
@@ -347,7 +348,8 @@ func (s *Server) sshChannel(sc *ssh.ServerConn, nc ssh.NewChannel, idle *idleGua
 	}
 	entry.Tunnel = p.Host // the requested target; replaced by the tunnel's own name once it is reached
 	t, ok := s.lookupSSH(p.Host)
-	if !ok || (t.private && !s.sshMayConnect(sc, t)) {
+	guest := sc.Permissions != nil && strings.HasPrefix(sc.Permissions.Extensions[sshExtScopes], "share:")
+	if !ok || ((t.private || guest) && !s.sshMayConnect(sc, t)) {
 		s.log.Debug("ssh gateway channel refused", "ip", ipOf(sc.RemoteAddr().String()), "target", p.Host)
 		s.metrics.ConnOutcome(metrics.KindSSH, metrics.OutcomeRefused)
 		deny(traffic.OutcomeRefused)
@@ -389,6 +391,26 @@ func (s *Server) sshChannel(sc *ssh.ServerConn, nc ssh.NewChannel, idle *idleGua
 		_ = stream.Close()
 	})
 	defer stop()
+	if guest {
+		done := make(chan struct{})
+		defer close(done)
+		go func() {
+			ticker := time.NewTicker(5 * time.Second)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-done:
+					return
+				case <-ticker.C:
+					if !s.sshMayConnect(sc, t) {
+						_ = conn.Close()
+						_ = stream.Close()
+						return
+					}
+				}
+			}
+		}()
+	}
 	entry.BytesIn, entry.BytesOut = pipeIdle(conn, stream, s.tcpIdle, s.tcpHalfClose)
 	s.metrics.AddBytes(metrics.KindSSH, entry.BytesIn, entry.BytesOut)
 	entry.Outcome = traffic.OutcomeOK
@@ -412,6 +434,9 @@ func (s *Server) sshMayConnect(sc *ssh.ServerConn, t *tunnel) bool {
 	}
 	if perr != nil {
 		return false
+	}
+	if tok.HasScope(auth.ShareScope(t.sess.tokenID, t.name)) {
+		return t.private
 	}
 	return mayConnect(tok, t.sess.name)
 }
