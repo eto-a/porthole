@@ -5,9 +5,10 @@ package tokencmd
 
 import (
 	"bytes"
-	"github.com/eto-a/porthole/internal/config"
 	"strings"
 	"testing"
+
+	"github.com/eto-a/porthole/internal/config"
 )
 
 func TestShareLifecycle(t *testing.T) {

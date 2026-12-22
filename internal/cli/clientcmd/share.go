@@ -5,10 +5,11 @@ package clientcmd
 
 import (
 	"errors"
-	"github.com/eto-a/porthole/internal/auth"
-	"github.com/spf13/cobra"
 	"os/exec"
 	"time"
+
+	"github.com/eto-a/porthole/internal/auth"
+	"github.com/spf13/cobra"
 )
 
 // Use an existing OpenSSH admin alias. No guest creation endpoint is published.

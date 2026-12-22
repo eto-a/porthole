@@ -395,3 +395,45 @@ func TestGuestShare(t *testing.T) {
 		t.Fatal("wrong owner")
 	}
 }
+
+func TestGuestRevocationClosesActiveChannel(t *testing.T) {
+	g := newGW(t)
+	g.serveHome(t, "nas", true)
+	k := g.st.newToken(t, "visitor", func(tok *store.Token) {
+		tok.Scopes = []string{auth.ShareScope(g.homeTok.id, "nas")}
+	})
+	client, err := g.dial(t, "token", ssh.Password(k.str))
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn, err := client.Dial("tcp", "nas-home:22")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Close()
+	if _, err := conn.Write([]byte("ok")); err != nil {
+		t.Fatal(err)
+	}
+	buf := make([]byte, 2)
+	if _, err := io.ReadFull(conn, buf); err != nil || string(buf) != "ok" {
+		t.Fatalf("echo before revocation: %q, %v", buf, err)
+	}
+	now := g.clock.Now()
+	g.st.update(k.id, func(tok *store.Token) { tok.RevokedAt = &now })
+	if roundTrip(t, client, "nas-home:22") == nil {
+		t.Fatal("revoked guest opened another channel")
+	}
+	closed := make(chan error, 1)
+	go func() {
+		_, err := conn.Read(buf)
+		closed <- err
+	}()
+	select {
+	case err := <-closed:
+		if err == nil {
+			t.Fatal("guest channel still readable")
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("guest channel remained open after revocation")
+	}
+}
