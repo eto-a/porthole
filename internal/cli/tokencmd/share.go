@@ -9,10 +9,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/spf13/cobra"
+
 	"github.com/eto-a/porthole/internal/auth"
 	"github.com/eto-a/porthole/internal/config"
 	"github.com/eto-a/porthole/internal/store"
-	"github.com/spf13/cobra"
 )
 
 // NewShare uses the same local administrator boundary as token create.

@@ -8,8 +8,9 @@ import (
 	"os/exec"
 	"time"
 
-	"github.com/eto-a/porthole/internal/auth"
 	"github.com/spf13/cobra"
+
+	"github.com/eto-a/porthole/internal/auth"
 )
 
 // Use an existing OpenSSH admin alias. No guest creation endpoint is published.

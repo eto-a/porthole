@@ -114,8 +114,10 @@ func (b *builder) invite(ctx context.Context, in shareRequest) (invitation, erro
 	if err != nil {
 		return empty, err
 	}
-	jc := &store.JoinCode{ID: key.ID, CodeHash: key.Hash(), ClientName: "guest-" + key.ID, CreatedBy: c.actor, CreatedAt: now, ExpiresAt: deadline, TokenExpiresAt: &exp,
-		Scopes: []string{auth.ShareScope(owner.ID, h.Tunnel), "origin:" + c.catalog + ":" + h.Alias}}
+	jc := &store.JoinCode{
+		ID: key.ID, CodeHash: key.Hash(), ClientName: "guest-" + key.ID, CreatedBy: c.actor, CreatedAt: now, ExpiresAt: deadline, TokenExpiresAt: &exp,
+		Scopes: []string{auth.ShareScope(owner.ID, h.Tunnel), "origin:" + c.catalog + ":" + h.Alias},
+	}
 	if err := cat.DB.CreateJoinCode(ctx, jc); err != nil {
 		return empty, err
 	}
