@@ -63,6 +63,7 @@ func newRoot() *cobra.Command {
 		servercmd.NewMCP(load, version),
 		servercmd.NewDoctor(load),
 		tokencmd.New(load),
+		tokencmd.NewShare(load),
 		&cobra.Command{
 			Use:   "version",
 			Short: "Print the version",

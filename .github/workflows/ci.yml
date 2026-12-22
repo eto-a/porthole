@@ -137,7 +137,12 @@ jobs:
         shell: bash
         run: |
           sudo_cmd=()
-          if [ "$RUNNER_OS" != Windows ]; then sudo_cmd=(sudo -E); fi
+          # sudo-rs ignores -E. Pass only the service opt-in and the prebuilt binaries.
+          if [ "$RUNNER_OS" != Windows ]; then
+            sudo_cmd=(sudo /usr/bin/env "PORTHOLE_TEST_SERVICE=$PORTHOLE_TEST_SERVICE"
+              "PORTHOLE_E2E_SERVER_BIN=$PORTHOLE_E2E_SERVER_BIN"
+              "PORTHOLE_E2E_CLIENT_BIN=$PORTHOLE_E2E_CLIENT_BIN")
+          fi
           "${sudo_cmd[@]}" "$E2E_TEST_BIN" -test.run '^TestServiceSystem(CopiesUnsafeBinary)?$' -test.v -test.count=1 -test.timeout=10m
       - name: User service (systemd user unit, LaunchAgent; skipped where the runner has no user session)
         if: runner.os != 'Windows'

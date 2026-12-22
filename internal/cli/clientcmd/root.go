@@ -136,6 +136,7 @@ func newRoot(version string, d deps) *cobra.Command {
 		a.newHTTPCmd(),
 		a.newTCPCmd(),
 		a.newSSHCmd(),
+		newShareCmd(),
 		a.newStartCmd(),
 		a.newDaemonCmd(),
 		a.newServiceCmd(),

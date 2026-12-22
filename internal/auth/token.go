@@ -122,6 +122,14 @@ var DefaultScopes = []string{ScopeTunnelHTTP, ScopeTunnelTCP, ScopeTunnelUDP}
 
 // ValidScope reports whether s is a known scope.
 func ValidScope(s string) bool {
+	if p := strings.Split(s, ":"); len(p) == 3 {
+		switch p[0] {
+		case "catalog":
+			return ValidName(p[1]) && (p[2] == "read" || p[2] == "write" || p[2] == "share")
+		case "delegate":
+			return idRe.MatchString(p[1]) && ValidName(p[2])
+		}
+	}
 	switch s {
 	case ScopeTunnelHTTP, ScopeTunnelTCP, ScopeTunnelUDP,
 		ScopeAdminRead, ScopeAdminClients, ScopeAdminTunnels, ScopeAdminTokens, ScopeAdminRemote, ScopeAdminTraffic:
@@ -140,3 +148,7 @@ var nameRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,30}[a-z0-9])?$`)
 // ValidName reports whether s is a valid client or tunnel name: 1–32 chars of [a-z0-9-],
 // not starting or ending with '-'.
 func ValidName(s string) bool { return nameRe.MatchString(s) }
+
+// ShareScope binds a guest to an immutable owner ID and a single SSH tunnel.
+// Intentionally excluded from ValidScope: only the local share command issues it.
+func ShareScope(ownerID, tunnel string) string { return "share:" + ownerID + ":" + tunnel }

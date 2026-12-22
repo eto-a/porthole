@@ -109,3 +109,30 @@ The key is an ed25519 key stored as `ssh_host_ed25519_key` in the server's data 
 ## The older mode: a public port
 
 `porthole ssh --public-port` (or `public_port: true` for a `type: ssh` tunnel) skips the gateway and opens a public TCP port of the server instead, `ssh -p <port> alice@tun.example.com`; `--remote-port` requests a specific port. The port comes from the server's `tcp_port_range` and is [reserved](server.md#tcp-ports-and-reservations) for the machine for 24 hours after the tunnel closes. It is also the automatic fallback of a plain `porthole ssh` when the server has no SSH gateway (with a warning). The port is open to everyone on the internet; prefer the gateway.
+
+## Temporary access to one private tunnel
+
+Run on the server as the account managing the Porthole database.
+
+```sh
+portholed share home --tunnel nas --expires 24h
+portholed share list
+portholed share revoke SHARE_ID
+```
+
+From an administrator workstation, use the same commands with `porthole` instead of
+`portholed`. This runs the server command over OpenSSH using the local alias
+`porthole-admin` (override with `--via ALIAS`). The remote account needs access
+to the database and portholed on PATH. Never give that alias or account to a guest.
+
+The default tunnel is ssh. Lifetime defaults to 24h, capped at 720h and the
+owner's expiry. Issuance checks the client, not live tunnel availability.
+Start the named tunnel in private mode. A public tunnel remains publicly reachable.
+Replace USER with a dedicated account on the target. Verify both SSH host keys.
+Send the gateway password separately over a secure channel. It is reusable until
+expiry or revocation and printed to stdout once. Avoid recording terminal output.
+
+Shares follow the owner's token ID and tunnel name across reconnects, including
+changes to the local destination. Revoke before repointing a tunnel. New channels
+are checked on open and existing guest channels are rechecked every five seconds.
+Revocation does not remove accounts or keys on the destination.

@@ -29,10 +29,11 @@ const (
 	ToolsetTokens  = "tokens"
 	ToolsetTraffic = "traffic"
 	ToolsetAudit   = "audit"
+	ToolsetCatalog = "catalog"
 )
 
 // AllToolsets lists every toolset.
-var AllToolsets = []string{ToolsetStatus, ToolsetClients, ToolsetTunnels, ToolsetTokens, ToolsetTraffic, ToolsetAudit}
+var AllToolsets = []string{ToolsetStatus, ToolsetClients, ToolsetTunnels, ToolsetTokens, ToolsetTraffic, ToolsetAudit, ToolsetCatalog}
 
 const (
 	// DefaultActor is the audit actor of callers without a token (the stdio server over the admin socket).
@@ -53,6 +54,7 @@ type Auditor interface {
 
 // Options configures New.
 type Options struct {
+	Catalog *Catalog
 	// Toolsets to enable; empty means all. See ParseToolsets.
 	Toolsets []string
 	// ReadOnly registers no mutating tool at all; it wins over Toolsets.
@@ -135,6 +137,9 @@ func New(ops Ops, opts Options) (*mcp.Server, error) {
 	b.registerTokens()
 	b.registerTraffic()
 	b.registerAudit()
+	if opts.RequireAuth && opts.Catalog != nil {
+		b.registerCatalog()
+	}
 	return b.srv, nil
 }
 
@@ -189,6 +194,7 @@ func (s toolSpec) tool() *mcp.Tool {
 
 // caller is who made a tool call.
 type caller struct {
+	catalog string
 	actor   string
 	scopes  []string
 	trusted bool
@@ -215,6 +221,7 @@ func (b *builder) callerOf(req *mcp.CallToolRequest) (caller, error) {
 	if req != nil && req.Extra != nil && req.Extra.TokenInfo != nil {
 		ti := req.Extra.TokenInfo
 		c := caller{actor: ti.UserID, scopes: ti.Scopes}
+		c.catalog = catalogName(ti.Scopes)
 		c.name, _ = ti.Extra["name"].(string)
 		c.ip, _ = ti.Extra["ip"].(string)
 		if !ti.Expiration.IsZero() {
@@ -245,7 +252,11 @@ func addTool[In, Out any](b *builder, s toolSpec, target func(In) string, h func
 		if target != nil {
 			tgt = target(in)
 		}
-		if !c.allows(s.scope) {
+		allowed := c.allows(s.scope)
+		if s.toolset == ToolsetCatalog {
+			allowed = c.catalog != "" && c.allows("catalog:"+c.catalog+":"+s.scope)
+		}
+		if !allowed {
 			if s.mutating {
 				b.audit(ctx, c, s, tgt, in, "denied")
 			}
@@ -274,6 +285,10 @@ func (b *builder) audit(ctx context.Context, c caller, s toolSpec, target string
 		return
 	}
 	args := auditArgs(in, c.ip)
+	if s.toolset == ToolsetCatalog {
+		args = auditArgs(map[string]string{"catalog": c.catalog}, c.ip)
+		target = ""
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
 	defer cancel()
 	e := &store.AuditEntry{At: b.opts.Now(), Actor: c.actor, Action: "mcp." + s.name, Target: target, Args: string(args), Result: result}

@@ -167,6 +167,11 @@ func TestJoinScopes(t *testing.T) {
 	if st, resp := e.post(h, "/join", bearer("tok"), `{"client_name":"a"}`); st != http.StatusOK {
 		t.Errorf("create with admin:tokens: %d %s", st, resp)
 	}
+	for _, scope := range []string{"catalog:me:read", "delegate:aaaaaaaaaaaa:ssh"} {
+		if st, _ := e.post(h, "/join", bearer("tok"), `{"client_name":"new","scopes":["`+scope+`"]}`); st != http.StatusForbidden {
+			t.Errorf("grant %s: %d", scope, st)
+		}
+	}
 	// No privilege escalation: a token may hand out tunnel scopes, never admin scopes (see security_test.go).
 	if st, resp := e.post(h, "/join", bearer("tok"), `{"client_name":"b","scopes":["admin:traffic"]}`); st != http.StatusForbidden {
 		t.Errorf("grant a scope it lacks: %d %s, want 403", st, resp)
